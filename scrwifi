@@ -3,6 +3,9 @@
 #
 #   scrwifi --connect   passa o celular do cabo para o Wi-Fi (só a primeira vez)
 #   scrwifi [args]      escolhe no menu quais celulares abrir; args vão para o scrcpy
+#
+# PIN de desbloqueio (opcional), uma linha por celular em ~/.config/scrwifi/pins:
+#   POCO M4 5G=1234
 set -u
 
 die() { echo "scrwifi: $*" >&2; exit 1; }
@@ -39,9 +42,23 @@ list_devices() {
   done
 }
 
+# Acorda, desliza a tela de bloqueio e digita o PIN, se houver um em ~/.config/scrwifi/pins.
+unlock() {
+  local s=$1 pin w h
+  adb -s "$s" shell input keyevent KEYCODE_WAKEUP
+  adb -s "$s" shell 'dumpsys window | grep -q "isKeyguardShowing=true"' || return 0
+  read -r w h < <(adb -s "$s" shell wm size | awk -F'[ x]' '{print $3, $4}' | tr -d '\r')
+  adb -s "$s" shell input swipe $((w/2)) $((h*8/10)) $((w/2)) $((h*2/10)) 200
+  pin=$(grep -m1 "^$(name "$s")=" ~/.config/scrwifi/pins 2>/dev/null | cut -d= -f2-)
+  [[ -n "$pin" ]] || return 0
+  sleep 0.5
+  adb -s "$s" shell input text "$pin"
+  adb -s "$s" shell input keyevent KEYCODE_ENTER
+}
+
 case "${1:-}" in
   -c|--connect) connect; exit ;;
-  -h|--help) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
+  -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
 esac
 
 mapfile -t devices < <(list_devices)
@@ -57,7 +74,13 @@ else
   (( ${#chosen[@]} )) || exit 0
 fi
 
-for s in "${chosen[@]}"; do
-  scrcpy -s "$s" --window-title="$(name "$s")" "$@" &
+# Janelas lado a lado, cada uma com uma fatia da largura do monitor principal.
+read -r sw sh < <(xrandr --listactivemonitors | awk 'NR==2{split($3,a,/[x\/+]/); print a[1], a[3]}')
+n=${#chosen[@]} top=40
+for i in "${!chosen[@]}"; do
+  s=${chosen[i]}
+  unlock "$s"
+  SDL_VIDEODRIVER=x11 scrcpy -s "$s" --window-title="$(name "$s")" \
+    --window-x=$((i*sw/n)) --window-y=$top --window-width=$((sw/n)) --window-height=$((sh-top-40)) "$@" &
 done
 wait
