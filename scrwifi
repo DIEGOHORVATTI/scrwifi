@@ -46,12 +46,13 @@ list_devices() {
 unlock() {
   local s=$1 pin w h
   adb -s "$s" shell input keyevent KEYCODE_WAKEUP
+  sleep 1  # sem a pausa o deslize se perde na animação de ligar a tela
   adb -s "$s" shell 'dumpsys window 2>/dev/null | grep -q "isKeyguardShowing=true"' || return 0
   read -r w h < <(adb -s "$s" shell wm size | awk -F'[ x]' '{print $3, $4}' | tr -d '\r')
   adb -s "$s" shell input swipe $((w/2)) $((h*8/10)) $((w/2)) $((h*2/10)) 200
   pin=$(grep -m1 "^$(name "$s")=" ~/.config/scrwifi/pins 2>/dev/null | cut -d= -f2-)
   [[ -n "$pin" ]] || return 0
-  sleep 0.5
+  sleep 1
   adb -s "$s" shell input text "$pin"
   adb -s "$s" shell input keyevent KEYCODE_ENTER
 }
