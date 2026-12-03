@@ -3,7 +3,8 @@
 Espelha celulares Android pelo Wi-Fi com [scrcpy](https://github.com/Genymobile/scrcpy), um ou vários de uma vez.
 
 ```
-scrwifi --connect   # celular no cabo: passa para o Wi-Fi (só a primeira vez)
+scrwifi --connect   # celulares no cabo (vários num hub): passa todos para o Wi-Fi
+scrwifi --reconnect # reconecta pela rede os que caíram (o menu já faz isso sozinho)
 scrwifi             # menu para escolher quais celulares abrir (lado a lado, já desbloqueados)
 scrwifi -m 1024     # argumentos extras vão para o scrcpy
 ```
@@ -15,8 +16,12 @@ curl -o ~/.local/bin/scrwifi https://raw.githubusercontent.com/DIEGOHORVATTI/scr
 chmod +x ~/.local/bin/scrwifi
 ```
 
-Para desbloquear celular com PIN, crie `~/.config/scrwifi/pins` (`chmod 600`), uma linha por celular com o nome que aparece no menu:
+O cabo só é preciso de novo se o celular reiniciar: o Android sai do modo adb pelo Wi-Fi.
+Troca de IP, queda do Wi-Fi e reinício do PC o `scrwifi` resolve sozinho procurando a porta 5555 na rede.
+
+Para desbloquear celular com PIN, crie `~/.config/scrwifi/pins` (`chmod 600`), uma linha por nome do menu; `*` vale para o resto:
 
 ```
-POCO M4 5G=1234
+Meu celular=0000
+*=1111
 ```

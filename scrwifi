@@ -2,10 +2,12 @@
 # scrwifi: espelha celulares Android pelo Wi-Fi com scrcpy.
 #
 #   scrwifi --connect   passa o celular do cabo para o Wi-Fi (só a primeira vez)
+#   scrwifi --reconnect reconecta pelo Wi-Fi os que caíram (o menu já faz isso sozinho)
 #   scrwifi [args]      escolhe no menu quais celulares abrir; args vão para o scrcpy
 #
-# PIN de desbloqueio (opcional), uma linha por celular em ~/.config/scrwifi/pins:
-#   POCO M4 5G=1234
+# PIN de desbloqueio (opcional) em ~/.config/scrwifi/pins, por nome do menu; * vale para o resto:
+#   Meu celular=0000
+#   *=1111
 set -u
 
 die() { echo "scrwifi: $*" >&2; exit 1; }
@@ -15,19 +17,35 @@ name() {
   adb -s "$1" shell 'n=$(getprop ro.product.marketname); echo "${n:-$(getprop ro.product.model)}"' | tr -d '\r'
 }
 
+# Passa para o Wi-Fi todos os celulares ligados no cabo (vale um hub USB cheio).
 connect() {
-  adb -d get-state &>/dev/null || die "celular não encontrado via USB. Conecte o cabo."
-  local ip
-  ip=$(adb -d shell ip -f inet addr show wlan0 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1)
-  [[ -n "$ip" ]] || die "celular sem IP no Wi-Fi (wlan0). Ligue o Wi-Fi na mesma rede do PC."
-  if [[ $(adb -s "$ip:5555" get-state 2>/dev/null) == device ]]; then
-    echo "$(name "$ip:5555") já está no Wi-Fi em $ip:5555. Pode tirar o cabo."
-    return
-  fi
-  adb -d tcpip 5555 >/dev/null
-  sleep 2
-  adb connect "$ip:5555" | grep -q connected || die "falha ao conectar em $ip:5555"
-  echo "conectado: $(name "$ip:5555") em $ip:5555. Pode tirar o cabo."
+  local usb ip
+  usb=$(adb devices | awk 'NR>1 && $2=="device" && $1 !~ /:/{print $1}')
+  [[ -n "$usb" ]] || die "nenhum celular no cabo."
+  for s in $usb; do
+    ip=$(adb -s "$s" shell ip -f inet addr show wlan0 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1)
+    if [[ -z "$ip" ]]; then
+      echo "$(name "$s"): sem IP no Wi-Fi (wlan0). Ligue o Wi-Fi na mesma rede do PC." >&2
+    elif [[ $(adb -s "$ip:5555" get-state 2>/dev/null) == device ]]; then
+      echo "$(name "$s") já está no Wi-Fi em $ip:5555."
+    else
+      adb -s "$s" tcpip 5555 >/dev/null
+      sleep 2
+      adb connect "$ip:5555" | grep -q connected && echo "conectado: $(name "$s") em $ip:5555." \
+        || echo "$(name "$s"): falha ao conectar em $ip:5555" >&2
+    fi
+  done
+  echo "Pode tirar o cabo."
+}
+
+# Reconecta pelo Wi-Fi quem já passou pelo --connect: procura a porta 5555 aberta na rede do PC
+# (pega celular que trocou de IP). Celular que reiniciou sai do modo Wi-Fi e precisa do cabo de novo.
+reconnect() {
+  local net ip
+  net=$(ip -4 route get 1.1.1.1 | awk '{for(i=1;i<NF;i++) if($i=="src") print $(i+1)}' | cut -d. -f1-3)  # ponytail: supõe rede /24
+  for i in $(seq 1 254); do
+    (timeout 0.5 bash -c ">/dev/tcp/$net.$i/5555" 2>/dev/null && echo "$net.$i") &
+  done | while read -r ip; do adb connect "$ip:5555" >/dev/null; done
 }
 
 # Um celular no cabo e no Wi-Fi aparece duas vezes no adb: fica só a entrada do Wi-Fi.
@@ -50,7 +68,7 @@ unlock() {
   adb -s "$s" shell 'dumpsys window 2>/dev/null | grep -q "isKeyguardShowing=true"' || return 0
   read -r w h < <(adb -s "$s" shell wm size | awk -F'[ x]' '{print $3, $4}' | tr -d '\r')
   adb -s "$s" shell input swipe $((w/2)) $((h*8/10)) $((w/2)) $((h*2/10)) 200
-  pin=$(grep -m1 "^$(name "$s")=" ~/.config/scrwifi/pins 2>/dev/null | cut -d= -f2-)
+  pin=$(grep -m1 -e "^$(name "$s")=" -e '^\*=' ~/.config/scrwifi/pins 2>/dev/null | cut -d= -f2-)
   [[ -n "$pin" ]] || return 0
   sleep 1
   adb -s "$s" shell input text "$pin"
@@ -59,9 +77,11 @@ unlock() {
 
 case "${1:-}" in
   -c|--connect) connect; exit ;;
-  -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
+  -r|--reconnect) reconnect; adb devices; exit ;;
+  -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
 esac
 
+reconnect
 mapfile -t devices < <(list_devices)
 (( ${#devices[@]} )) || die "nenhum celular. Ligue um no cabo e rode: scrwifi --connect"
 
