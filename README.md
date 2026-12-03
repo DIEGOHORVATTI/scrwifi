@@ -16,6 +16,15 @@ curl -o ~/.local/bin/scrwifi https://raw.githubusercontent.com/DIEGOHORVATTI/scr
 chmod +x ~/.local/bin/scrwifi
 ```
 
+Para reconectar sozinho a cada 2 minutos, mesmo sem abrir o `scrwifi`:
+
+```
+mkdir -p ~/.config/systemd/user
+curl -o ~/.config/systemd/user/scrwifi-reconnect.service https://raw.githubusercontent.com/DIEGOHORVATTI/scrwifi/main/systemd/scrwifi-reconnect.service
+curl -o ~/.config/systemd/user/scrwifi-reconnect.timer https://raw.githubusercontent.com/DIEGOHORVATTI/scrwifi/main/systemd/scrwifi-reconnect.timer
+systemctl --user enable --now scrwifi-reconnect.timer
+```
+
 O cabo só é preciso de novo se o celular reiniciar: o Android sai do modo adb pelo Wi-Fi.
 Troca de IP, queda do Wi-Fi e reinício do PC o `scrwifi` resolve sozinho procurando a porta 5555 na rede.
 

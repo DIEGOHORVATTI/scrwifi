@@ -1,0 +1,6 @@
+[Unit]
+Description=scrwifi: reconecta pelo Wi-Fi os celulares Android
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/scrwifi --reconnect
