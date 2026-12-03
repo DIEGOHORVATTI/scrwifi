@@ -18,7 +18,7 @@ escolher lado a lado, já com a tela ligada e desbloqueada, e reconecta sozinho 
 
 ## Instalação
 
-Precisa de `adb`, `scrcpy` 2.0 ou mais novo, `whiptail` e `xrandr` (Linux). No Ubuntu/Debian:
+Precisa de `adb`, `scrcpy`, `whiptail` e `xrandr` (Linux). No Ubuntu/Debian:
 
 ```sh
 sudo apt install adb scrcpy whiptail x11-xserver-utils
