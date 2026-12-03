@@ -17,6 +17,10 @@ connect() {
   local ip
   ip=$(adb -d shell ip -f inet addr show wlan0 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1)
   [[ -n "$ip" ]] || die "celular sem IP no Wi-Fi (wlan0). Ligue o Wi-Fi na mesma rede do PC."
+  if [[ $(adb -s "$ip:5555" get-state 2>/dev/null) == device ]]; then
+    echo "$(name "$ip:5555") já está no Wi-Fi em $ip:5555. Pode tirar o cabo."
+    return
+  fi
   adb -d tcpip 5555 >/dev/null
   sleep 2
   adb connect "$ip:5555" | grep -q connected || die "falha ao conectar em $ip:5555"
