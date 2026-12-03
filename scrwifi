@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# scrwifi: espelha celulares Android pelo Wi-Fi com scrcpy.
+#
+#   scrwifi --connect   passa o celular do cabo para o Wi-Fi (só a primeira vez)
+#   scrwifi [args]      escolhe no menu quais celulares abrir; args vão para o scrcpy
+set -u
+
+die() { echo "scrwifi: $*" >&2; exit 1; }
+
+# Nome comercial (Xiaomi: "Redmi 12"); sem ele, o modelo (moto g56 5G).
+name() {
+  adb -s "$1" shell 'n=$(getprop ro.product.marketname); echo "${n:-$(getprop ro.product.model)}"' | tr -d '\r'
+}
+
+connect() {
+  adb -d get-state &>/dev/null || die "celular não encontrado via USB. Conecte o cabo."
+  local ip
+  ip=$(adb -d shell ip -f inet addr show wlan0 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1)
+  [[ -n "$ip" ]] || die "celular sem IP no Wi-Fi (wlan0). Ligue o Wi-Fi na mesma rede do PC."
+  adb -d tcpip 5555 >/dev/null
+  sleep 2
+  adb connect "$ip:5555" | grep -q connected || die "falha ao conectar em $ip:5555"
+  echo "conectado: $(name "$ip:5555") em $ip:5555. Pode tirar o cabo."
+}
+
+# Um celular no cabo e no Wi-Fi aparece duas vezes no adb: fica só a entrada do Wi-Fi.
+list_devices() {
+  local s serial
+  declare -A seen
+  for s in $(adb devices | awk 'NR>1 && $2=="device"{print ($1 ~ /:/ ? 0 : 1), $1}' | sort | cut -d' ' -f2); do  # Wi-Fi primeiro
+    serial=$(adb -s "$s" shell getprop ro.serialno | tr -d '\r')
+    [[ -n "${seen[$serial]:-}" ]] && continue
+    seen[$serial]=1
+    echo "$s $(name "$s")"
+  done
+}
+
+case "${1:-}" in
+  -c|--connect) connect; exit ;;
+  -h|--help) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit ;;
+esac
+
+mapfile -t devices < <(list_devices)
+(( ${#devices[@]} )) || die "nenhum celular. Ligue um no cabo e rode: scrwifi --connect"
+
+if (( ${#devices[@]} == 1 )); then
+  chosen=("${devices[0]%% *}")
+else
+  items=()
+  for d in "${devices[@]}"; do items+=("${d%% *}" "${d#* }" OFF); done
+  out=$(whiptail --title scrwifi --checklist "Espaço marca, Enter abre:" 15 60 6 "${items[@]}" 3>&1 1>&2 2>&3) || exit 0
+  eval "chosen=($out)"
+  (( ${#chosen[@]} )) || exit 0
+fi
+
+for s in "${chosen[@]}"; do
+  scrcpy -s "$s" --window-title="$(name "$s")" "$@" &
+done
+wait
