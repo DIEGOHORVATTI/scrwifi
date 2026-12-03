@@ -50,7 +50,7 @@ Pronto: pode tirar o cabo.
 | `scrwifi --help` | Resumo dos comandos. |
 
 Cada janela leva o nome comercial do aparelho ("Redmi 12", não "23053RN02Y"), e a largura do monitor é
-dividida entre os celulares escolhidos.
+ocupada pelos celulares escolhidos lado a lado, cada janela na proporção da tela do aparelho.
 
 ## Desbloqueio com PIN
 
